@@ -42,6 +42,7 @@ public class SimpleImeService extends InputMethodService
 
     private CodeTable table = new CodeTable();
     private int mode = MODE_ZH;
+    private int prevMode = MODE_ZH; // mode to return to from symbols
     private boolean shift = false;
     private final StringBuilder composing = new StringBuilder();
 
@@ -155,11 +156,12 @@ public class SimpleImeService extends InputMethodService
                 break;
             case KeyboardView.ACTION_SYMBOLS:
                 finishComposing(ic);
+                prevMode = mode;
                 mode = MODE_SYM;
                 refresh();
                 break;
             case KeyboardView.ACTION_LETTERS:
-                mode = MODE_ZH;
+                mode = prevMode;
                 refresh();
                 break;
             case KeyboardView.ACTION_SHIFT:
@@ -492,7 +494,7 @@ public class SimpleImeService extends InputMethodService
             }
             r2.add(new KeyboardView.Key("⌫", KeyboardView.ACTION_BACKSPACE, 1.4f));
             rows.add(r2);
-            rows.add(bottomRow("ABC", KeyboardView.ACTION_LETTERS));
+            rows.add(bottomRow(prevMode == MODE_ZH ? "中" : "ABC", KeyboardView.ACTION_LETTERS));
             return rows;
         }
 

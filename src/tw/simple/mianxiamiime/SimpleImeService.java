@@ -480,12 +480,18 @@ public class SimpleImeService extends InputMethodService
             rows.add(charRow("1234567890"));
             rows.add(charRow("，。、；：？！「」"));
             rows.add(charRow("『』（）《》…—～"));
+            rows.add(charRow("!@#$%^&*()"));
             List<KeyboardView.Key> r = new ArrayList<>();
-            for (String s : new String[]{"-", "_", "=", "+", "[", "]", ";", ":", "\\", "|"}) {
+            for (String s : new String[]{"-", "_", "=", "+", "[", "]", "{", "}", "\\", "|"}) {
                 r.add(KeyboardView.Key.ch(s));
             }
-            r.add(new KeyboardView.Key("⌫", KeyboardView.ACTION_BACKSPACE, 1.4f));
             rows.add(r);
+            List<KeyboardView.Key> r2 = new ArrayList<>();
+            for (String s : new String[]{";", ":", "'", "\"", "/", "<", ">", "`", "~"}) {
+                r2.add(KeyboardView.Key.ch(s));
+            }
+            r2.add(new KeyboardView.Key("⌫", KeyboardView.ACTION_BACKSPACE, 1.4f));
+            rows.add(r2);
             rows.add(bottomRow("ABC", KeyboardView.ACTION_LETTERS));
             return rows;
         }

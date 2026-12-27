@@ -1,0 +1,24 @@
+# Build output
+build/
+**/build/
+.gradle/
+*.apk
+*.APK
+*.aab
+*.idsig
+*.class
+
+# Signing keys — never commit
+*.keystore
+*.jks
+
+# Code tables — user-supplied, rights belong to their owners; never commit
+*.lime
+*.LIME
+*.cin
+*.CIN
+!sample/example.lime
+
+# Local files
+local.properties
+.DS_Store

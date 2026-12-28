@@ -205,6 +205,77 @@ public class SimpleImeService extends InputMethodService
         }
     }
 
+    // ------------------------------------------------------- hardware keys
+
+    /** Bluetooth / USB keyboard support: in Chinese mode physical keys feed
+     *  the same composing logic as the on-screen keyboard. In English or
+     *  symbol mode keys pass through to the app untouched, except
+     *  Ctrl+Space which toggles Chinese/English. */
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return super.onKeyDown(keyCode, event);
+
+        if (keyCode == KeyEvent.KEYCODE_SPACE && event.isCtrlPressed()) {
+            onKey(new KeyboardView.Key("", KeyboardView.ACTION_TOGGLE_LANG, 1f));
+            return true;
+        }
+        if (mode != MODE_ZH) return super.onKeyDown(keyCode, event);
+
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
+            char c = (char) ('a' + keyCode - KeyEvent.KEYCODE_A);
+            handleChar(ic, String.valueOf(c));
+            return true;
+        }
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_COMMA: handleChar(ic, ","); return true;
+            case KeyEvent.KEYCODE_PERIOD: handleChar(ic, "."); return true;
+            case KeyEvent.KEYCODE_APOSTROPHE: handleChar(ic, "'"); return true;
+            case KeyEvent.KEYCODE_LEFT_BRACKET: handleChar(ic, "["); return true;
+            case KeyEvent.KEYCODE_RIGHT_BRACKET: handleChar(ic, "]"); return true;
+            case KeyEvent.KEYCODE_SPACE:
+                if (composing.length() > 0) {
+                    onKey(new KeyboardView.Key("", KeyboardView.ACTION_SPACE, 1f));
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                if (composing.length() > 0) {
+                    onKey(new KeyboardView.Key("", KeyboardView.ACTION_ENTER, 1f));
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            case KeyEvent.KEYCODE_DEL:
+                if (composing.length() > 0) {
+                    onKey(new KeyboardView.Key("", KeyboardView.ACTION_BACKSPACE, 1f));
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            case KeyEvent.KEYCODE_ESCAPE:
+                if (composing.length() > 0) {
+                    composing.setLength(0);
+                    refresh();
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            default:
+                if (composing.length() > 0
+                        && keyCode >= KeyEvent.KEYCODE_1
+                        && keyCode <= KeyEvent.KEYCODE_0) {
+                    int idx = keyCode == KeyEvent.KEYCODE_0
+                            ? 9 : keyCode - KeyEvent.KEYCODE_1;
+                    List<CodeTable.Entry> cands =
+                            table.candidates(composing.toString(), 10);
+                    if (idx < cands.size()) {
+                        commit(ic, cands.get(idx).word);
+                        return true;
+                    }
+                }
+                return super.onKeyDown(keyCode, event);
+        }
+    }
+
     private void handleChar(InputConnection ic, String label) {
         if (label == null || label.isEmpty()) return;
         if (mode == MODE_SYM) {

@@ -43,6 +43,7 @@ public class SimpleImeService extends InputMethodService
     private CodeTable table = new CodeTable();
     private int mode = MODE_ZH;
     private int prevMode = MODE_ZH; // mode to return to from symbols
+    private int symPage = 0; // symbol page 0..2
     private boolean shift = false;
     private final StringBuilder composing = new StringBuilder();
 
@@ -150,14 +151,23 @@ public class SimpleImeService extends InputMethodService
         switch (key.action) {
             case KeyboardView.ACTION_TOGGLE_LANG:
                 finishComposing(ic);
-                mode = (mode == MODE_ZH) ? MODE_EN : MODE_ZH;
+                if (mode == MODE_SYM) {
+                    mode = "EN".equals(key.label) ? MODE_EN : MODE_ZH;
+                } else {
+                    mode = (mode == MODE_ZH) ? MODE_EN : MODE_ZH;
+                }
                 shift = false;
                 refresh();
                 break;
             case KeyboardView.ACTION_SYMBOLS:
                 finishComposing(ic);
-                prevMode = mode;
-                mode = MODE_SYM;
+                if (mode == MODE_SYM) {
+                    symPage = (symPage + 1) % 3;
+                } else {
+                    prevMode = mode;
+                    symPage = 0;
+                    mode = MODE_SYM;
+                }
                 refresh();
                 break;
             case KeyboardView.ACTION_LETTERS:
@@ -550,22 +560,20 @@ public class SimpleImeService extends InputMethodService
     private List<List<KeyboardView.Key>> buildRows() {
         List<List<KeyboardView.Key>> rows = new ArrayList<>();
         if (mode == MODE_SYM) {
-            rows.add(charRow("1234567890"));
-            rows.add(charRow("，。、；：？！「」"));
-            rows.add(charRow("『』（）《》…—～"));
-            rows.add(charRow("!@#$%^&*()"));
-            List<KeyboardView.Key> r = new ArrayList<>();
-            for (String s : new String[]{"-", "_", "=", "+", "[", "]", "{", "}", "\\", "|"}) {
-                r.add(KeyboardView.Key.ch(s));
+            if (symPage == 0) {
+                rows.add(charRow("1234567890"));
+                rows.add(charRow("@#$%&*-+()"));
+                rows.add(symRow3("1/3", new String[]{"!", "\"", "'", ":", ";", "/", "?"}));
+            } else if (symPage == 1) {
+                rows.add(charRow("~\u00b1\u00d7\u00f7\u2022\u00b0`\u00b4{}"));
+                rows.add(charRow("\u00a9\u00a3\u20ac^\u00ae\u00a5_=[]"));
+                rows.add(symRow3("2/3", new String[]{"\u00a1", "<", ">", "\u00a2", "|", "\\", "\u00bf"}));
+            } else {
+                rows.add(charRow("\u3010<\u300c\u300e?:\u00b7\u25ce@\u2611"));
+                rows.add(charRow("\u3011>\u300d\u300f!;\u3001\u2612\u2026\u2714"));
+                rows.add(symRow3("3/3", new String[]{"\u25cb", "\u25cf", "\u25ba", "\u25a0", "\u2260", "\u2252", "\u32a3"}));
             }
-            rows.add(r);
-            List<KeyboardView.Key> r2 = new ArrayList<>();
-            for (String s : new String[]{";", ":", "'", "\"", "/", "<", ">", "`", "~"}) {
-                r2.add(KeyboardView.Key.ch(s));
-            }
-            r2.add(new KeyboardView.Key("⌫", KeyboardView.ACTION_BACKSPACE, 1.4f));
-            rows.add(r2);
-            rows.add(bottomRow(prevMode == MODE_ZH ? "中" : "ABC", KeyboardView.ACTION_LETTERS));
+            rows.add(bottomRow());
             return rows;
         }
 
@@ -578,40 +586,45 @@ public class SimpleImeService extends InputMethodService
         rows.add(row2);
 
         List<KeyboardView.Key> row3 = new ArrayList<>();
-        row3.add(new KeyboardView.Key(shift ? "⇪" : "⇧",
+        row3.add(new KeyboardView.Key(shift ? "\u21ea" : "\u21e7",
                 KeyboardView.ACTION_SHIFT, 1.5f));
         row3.addAll(charRow(shift && mode == MODE_EN ? "ZXCVBNM" : "zxcvbnm"));
-        row3.add(new KeyboardView.Key("⌫", KeyboardView.ACTION_BACKSPACE, 1.5f));
+        row3.add(new KeyboardView.Key("\u232b", KeyboardView.ACTION_BACKSPACE, 1.5f));
         rows.add(row3);
 
-        // Label shows the mode you switch TO: En while typing Chinese, 中 while typing English.
-        rows.add(bottomRow(mode == MODE_ZH ? "En" : "中",
-                KeyboardView.ACTION_TOGGLE_LANG));
+        rows.add(bottomRow());
         return rows;
     }
 
-    /** Bottom row with the space key centred: equal weight on both sides. */
-    private List<KeyboardView.Key> bottomRow(String langLabel, int langAction) {
+    /** Third symbol row: page key, seven symbols, backspace. */
+    private List<KeyboardView.Key> symRow3(String pageLabel, String[] syms) {
         List<KeyboardView.Key> row = new ArrayList<>();
-        row.add(new KeyboardView.Key("⌄", KeyboardView.ACTION_HIDE, 1.0f));
-        row.add(new KeyboardView.Key(langLabel, langAction, 1.4f));
+        row.add(new KeyboardView.Key(pageLabel, KeyboardView.ACTION_SYMBOLS, 1.4f));
+        for (String s : syms) row.add(KeyboardView.Key.ch(s));
+        row.add(new KeyboardView.Key("\u232b", KeyboardView.ACTION_BACKSPACE, 1.4f));
+        return row;
+    }
+
+    /** Bottom row: hide, language, comma, one big space key, period,
+     *  symbols/return, enter. Language label shows the mode you switch TO. */
+    private List<KeyboardView.Key> bottomRow() {
+        List<KeyboardView.Key> row = new ArrayList<>();
+        row.add(new KeyboardView.Key("\u2304", KeyboardView.ACTION_HIDE, 1.2f));
         if (mode == MODE_SYM) {
+            row.add(new KeyboardView.Key("EN", KeyboardView.ACTION_TOGGLE_LANG, 1.2f));
             row.add(KeyboardView.Key.ch(","));
-            row.add(KeyboardView.Key.ch("."));
-            row.add(new KeyboardView.Key("?", KeyboardView.ACTION_CHAR, 1.2f));
+            row.add(new KeyboardView.Key("\u23b5", KeyboardView.ACTION_SPACE, 4.2f));
+            row.add(KeyboardView.Key.ch(symPage == 2 ? "\u3002" : "."));
+            row.add(new KeyboardView.Key("\u4e2d", KeyboardView.ACTION_TOGGLE_LANG, 1.2f));
         } else {
-            row.add(new KeyboardView.Key("?123", KeyboardView.ACTION_SYMBOLS, 1.2f));
+            row.add(new KeyboardView.Key(mode == MODE_ZH ? "EN" : "\u4e2d",
+                    KeyboardView.ACTION_TOGGLE_LANG, 1.2f));
             row.add(KeyboardView.Key.ch(","));
+            row.add(new KeyboardView.Key("\u23b5", KeyboardView.ACTION_SPACE, 4.2f));
             row.add(KeyboardView.Key.ch("."));
+            row.add(new KeyboardView.Key("123", KeyboardView.ACTION_SYMBOLS, 1.2f));
         }
-        row.add(new KeyboardView.Key("空白", KeyboardView.ACTION_SPACE, 3.2f));
-        String[] right = mode == MODE_ZH ? new String[]{"'", "[", "]"}
-                : mode == MODE_EN ? new String[]{"'", "@", "-"}
-                : new String[]{"'", "\"", ":"};
-        for (String r : right) {
-            row.add(new KeyboardView.Key(r, KeyboardView.ACTION_CHAR, 1.2f));
-        }
-        row.add(new KeyboardView.Key("⏎", KeyboardView.ACTION_ENTER, 2.0f));
+        row.add(new KeyboardView.Key("\u23ce", KeyboardView.ACTION_ENTER, 1.4f));
         return row;
     }
 

@@ -46,7 +46,9 @@ public class MainActivity extends Activity {
         desc.setText("離線輸入法，不聯網、不收集輸入內容。\n"
                 + "匯入你自己的字根表（.lime 或 .cin）後即可打字。\n"
                 + "打字時會依已輸入的編碼預測下一顆按鍵，"
-                + "自動放大它的觸控判定區，手指按偏一點也比較不容易按錯。");
+                + "自動放大它的觸控判定區，手指按偏一點也比較不容易按錯。\n"
+                + "中文模式打 ,,t＋空白是繁體、,,c＋空白是簡體、,,j＋空白是日文（假名與日文漢字）。\n"
+                + "候選列右邊的地球鍵可以切換到其他輸入法。");
         desc.setTextSize(16);
         desc.setPadding(0, dp(8), 0, dp(16));
         root.addView(desc);

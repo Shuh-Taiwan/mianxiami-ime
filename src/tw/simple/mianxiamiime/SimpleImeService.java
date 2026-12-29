@@ -19,6 +19,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -48,6 +49,9 @@ public class SimpleImeService extends InputMethodService
     private final StringBuilder enWord = new StringBuilder(); // English prefix
     private boolean shift = false;
     private final StringBuilder composing = new StringBuilder();
+    // Script mode for Chinese candidates: ,,t traditional (default),
+    // ,,c simplified, ,,j Japanese. Persisted across keyboard sessions.
+    private int scriptMode = ModeChars.SCRIPT_T;
 
     private static SimpleImeService instance;
 
@@ -66,6 +70,8 @@ public class SimpleImeService extends InputMethodService
     public void onCreate() {
         super.onCreate();
         instance = this;
+        scriptMode = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                .getInt("script_mode", ModeChars.SCRIPT_T);
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -100,6 +106,21 @@ public class SimpleImeService extends InputMethodService
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.addView(candidateScroll, new LinearLayout.LayoutParams(
                 0, dp(54), 1f));
+        ImageView globe = new ImageView(this);
+        globe.setImageResource(R.drawable.ic_globe);
+        globe.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        globe.setPadding(dp(14), dp(12), dp(14), dp(12));
+        globe.setBackgroundResource(android.R.drawable.list_selector_background);
+        globe.setContentDescription("切換輸入法");
+        globe.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                InputMethodManager imm = (InputMethodManager)
+                        getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showInputMethodPicker();
+            }
+        });
+        topBar.addView(globe, new LinearLayout.LayoutParams(dp(58), dp(54)));
         ImageView mic = new ImageView(this);
         micButton = mic;
         mic.setImageResource(R.drawable.ic_mic);
@@ -217,9 +238,12 @@ public class SimpleImeService extends InputMethodService
                 }
                 break;
             case KeyboardView.ACTION_SPACE:
+                if (mode == MODE_ZH && handleScriptCommand()) {
+                    break;
+                }
                 if (mode == MODE_ZH && composing.length() > 0) {
                     List<CodeTable.Entry> cands =
-                            table.candidates(composing.toString(), 1);
+                            table.candidates(composing.toString(), 1, scriptMode);
                     if (!cands.isEmpty()) {
                         commit(ic, cands.get(0).word);
                         break;
@@ -324,7 +348,7 @@ public class SimpleImeService extends InputMethodService
                     int idx = keyCode == KeyEvent.KEYCODE_0
                             ? 9 : keyCode - KeyEvent.KEYCODE_1;
                     List<CodeTable.Entry> cands =
-                            table.candidates(composing.toString(), 10);
+                            table.candidates(composing.toString(), 10, scriptMode);
                     if (idx < cands.size()) {
                         commit(ic, cands.get(idx).word);
                         return true;
@@ -365,7 +389,7 @@ public class SimpleImeService extends InputMethodService
         } else {
             if (composing.length() > 0) {
                 List<CodeTable.Entry> cands =
-                        table.candidates(composing.toString(), 1);
+                        table.candidates(composing.toString(), 1, scriptMode);
                 if (!cands.isEmpty()) {
                     composing.setLength(0);
                     ic.commitText(cands.get(0).word, 1);
@@ -524,6 +548,35 @@ public class SimpleImeService extends InputMethodService
         }
     }
 
+    /** ,,t / ,,c / ,,j + space switches the script mode. */
+    private boolean handleScriptCommand() {
+        String code = composing.toString();
+        int target;
+        if (code.equals(",,t")) target = ModeChars.SCRIPT_T;
+        else if (code.equals(",,c")) target = ModeChars.SCRIPT_C;
+        else if (code.equals(",,j")) target = ModeChars.SCRIPT_J;
+        else return false;
+        scriptMode = target;
+        getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE).edit()
+                .putInt("script_mode", scriptMode).apply();
+        composing.setLength(0);
+        lastCommitted = "";
+        refresh();
+        return true;
+    }
+
+    private String scriptCommandName(String code) {
+        if (code.equals(",,t")) return "繁體";
+        if (code.equals(",,c")) return "簡體";
+        if (code.equals(",,j")) return "日文";
+        return null;
+    }
+
+    private String scriptLabel() {
+        return scriptMode == ModeChars.SCRIPT_J ? "日"
+                : (scriptMode == ModeChars.SCRIPT_C ? "簡" : "繁");
+    }
+
     private void commit(InputConnection ic, String text) {
         composing.setLength(0);
         lastCommitted = text;
@@ -594,12 +647,13 @@ public class SimpleImeService extends InputMethodService
         }
         if (mode == MODE_ZH && composing.length() == 0
                 && !lastCommitted.isEmpty()) {
-            List<String[]> sugg = table.suggestionsAfter(lastCommitted, 12);
+            List<String[]> sugg = table.suggestionsAfter(lastCommitted, 12, scriptMode);
             if (sugg.size() < 12) {
                 java.util.Set<String> seenSuffix = new java.util.HashSet<>();
                 for (String[] e : sugg) seenSuffix.add(e[1]);
                 for (String[] e : ZhWords.suggestionsAfter(lastCommitted, 12)) {
-                    if (seenSuffix.add(e[1])) sugg.add(e);
+                    if (ModeChars.passes(e[0], scriptMode)
+                            && seenSuffix.add(e[1])) sugg.add(e);
                     if (sugg.size() >= 12) break;
                 }
             }
@@ -623,13 +677,23 @@ public class SimpleImeService extends InputMethodService
         }
         if (mode != MODE_ZH || composing.length() == 0) {
             candidateBar.addView(candidateText(
-                    mode == MODE_EN ? "英文" : (mode == MODE_SYM ? "符號" : "中文"),
+                    mode == MODE_EN ? "英文" : (mode == MODE_SYM ? "符號" : scriptLabel() + "模式"),
                     false, null));
             return;
         }
 
+        if (scriptMode != ModeChars.SCRIPT_T) {
+            candidateBar.addView(candidateText(scriptLabel(), true, null));
+        }
         candidateBar.addView(candidateText(composing.toString(), true, null));
-        List<CodeTable.Entry> cands = table.candidates(composing.toString(), 60);
+        String cmd = scriptCommandName(composing.toString());
+        if (cmd != null) {
+            candidateBar.addView(candidateText(
+                    "空白鍵切換" + cmd + "模式", false, null));
+            return;
+        }
+        List<CodeTable.Entry> cands =
+                table.candidates(composing.toString(), 60, scriptMode);
         if (cands.isEmpty()) {
             candidateBar.addView(candidateText("（無此編碼）", false, null));
             return;

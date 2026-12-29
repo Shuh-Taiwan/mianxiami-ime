@@ -229,13 +229,29 @@ public class CodeTable {
      * then longer codes starting with it (shorter code first, then score).
      */
     public List<Entry> candidates(String prefix, int limit) {
+        return candidates(prefix, limit, ModeChars.SCRIPT_T);
+    }
+
+    /** Candidates filtered to a script mode (,,t / ,,c / ,,j). */
+    public List<Entry> candidates(String prefix, int limit, int script) {
         List<Entry> out = new ArrayList<>();
         if (prefix == null || prefix.isEmpty()) return out;
         Set<String> seenWords = new HashSet<>();
 
         List<Entry> exact = byCode.get(prefix);
         if (exact != null) {
+            List<Entry> exactFiltered = new ArrayList<>();
             for (Entry e : exact) {
+                if (ModeChars.passes(e.word, script)) exactFiltered.add(e);
+            }
+            Collections.sort(exactFiltered, new Comparator<Entry>() {
+                @Override
+                public int compare(Entry a, Entry b) {
+                    return Integer.compare(ModeChars.rank(a.word, script),
+                            ModeChars.rank(b.word, script));
+                }
+            });
+            for (Entry e : exactFiltered) {
                 if (seenWords.add(e.word)) out.add(e);
                 if (out.size() >= limit) return out;
             }
@@ -251,12 +267,16 @@ public class CodeTable {
         Collections.sort(longer, new Comparator<Entry>() {
             @Override
             public int compare(Entry a, Entry b) {
-                int d = Integer.compare(a.code.length(), b.code.length());
+                int d = Integer.compare(ModeChars.rank(a.word, script),
+                        ModeChars.rank(b.word, script));
+                if (d != 0) return d;
+                d = Integer.compare(a.code.length(), b.code.length());
                 if (d != 0) return d;
                 return Integer.compare(b.score, a.score);
             }
         });
         for (Entry e : longer) {
+            if (!ModeChars.passes(e.word, script)) continue;
             if (seenWords.add(e.word)) out.add(e);
             if (out.size() >= limit) break;
         }
@@ -274,6 +294,10 @@ public class CodeTable {
      *  {display, suffixToCommit}. Tries the whole committed text first,
      *  then its last character as anchor, so suggestions stay plentiful. */
     public List<String[]> suggestionsAfter(String committed, int limit) {
+        return suggestionsAfter(committed, limit, ModeChars.SCRIPT_T);
+    }
+
+    public List<String[]> suggestionsAfter(String committed, int limit, int script) {
         List<String[]> out = new ArrayList<>();
         if (committed == null || committed.isEmpty()) return out;
         Set<String> seen = new HashSet<>();
@@ -284,7 +308,8 @@ public class CodeTable {
             for (List<Entry> list : byCode.values()) {
                 for (Entry e : list) {
                     if (e.word.length() > anchorLen
-                            && e.word.startsWith(anchor)) {
+                            && e.word.startsWith(anchor)
+                            && ModeChars.passes(e.word, script)) {
                         hits.add(e);
                     }
                 }

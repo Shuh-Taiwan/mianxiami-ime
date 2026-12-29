@@ -4,5 +4,6 @@
     <subtype
         android:label="@string/ime_name"
         android:imeSubtypeLocale="zh_TW"
-        android:imeSubtypeMode="keyboard" />
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="mianxiami" />
 </input-method>

@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 export PATH="$JAVA_HOME/bin:$PATH"
 BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
-OUT="${1:-./MianxiamiIME-0.4.5.apk}"
+OUT="${1:-./MianxiamiIME-0.4.8.apk}"
 mkdir -p "$(dirname "$OUT")"
 
 rm -rf build && mkdir -p build/gen build/classes build/dex

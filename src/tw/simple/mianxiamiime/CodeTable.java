@@ -270,6 +270,44 @@ public class CodeTable {
      * Weight grows with the number of entries behind that next character,
      * compressed with log so a dominant branch does not swallow everything.
      */
+    /** Next-word suggestions after committed text: pairs of
+     *  {display, suffixToCommit}. Tries the whole committed text first,
+     *  then its last character as anchor, so suggestions stay plentiful. */
+    public List<String[]> suggestionsAfter(String committed, int limit) {
+        List<String[]> out = new ArrayList<>();
+        if (committed == null || committed.isEmpty()) return out;
+        Set<String> seen = new HashSet<>();
+        for (int anchorLen = Math.min(committed.length(), 3);
+                anchorLen >= 1 && out.size() < limit; anchorLen--) {
+            String anchor = committed.substring(committed.length() - anchorLen);
+            List<Entry> hits = new ArrayList<>();
+            for (List<Entry> list : byCode.values()) {
+                for (Entry e : list) {
+                    if (e.word.length() > anchorLen
+                            && e.word.startsWith(anchor)) {
+                        hits.add(e);
+                    }
+                }
+            }
+            Collections.sort(hits, new Comparator<Entry>() {
+                @Override
+                public int compare(Entry a, Entry b) {
+                    int d = Integer.compare(b.score, a.score);
+                    if (d != 0) return d;
+                    return Integer.compare(a.word.length(), b.word.length());
+                }
+            });
+            for (Entry e : hits) {
+                String suffix = e.word.substring(anchorLen);
+                if (seen.add(suffix)) {
+                    out.add(new String[]{e.word, suffix});
+                    if (out.size() >= limit) break;
+                }
+            }
+        }
+        return out;
+    }
+
     public Map<Character, Double> nextKeyWeights(String prefix) {
         Map<Character, Double> cached = nextWeightCache.get(prefix);
         if (cached != null) return cached;

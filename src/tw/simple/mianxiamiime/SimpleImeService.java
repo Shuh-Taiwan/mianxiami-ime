@@ -44,6 +44,8 @@ public class SimpleImeService extends InputMethodService
     private int mode = MODE_ZH;
     private int prevMode = MODE_ZH; // mode to return to from symbols
     private int symPage = 0; // symbol page 0..2
+    private String lastCommitted = ""; // for Chinese next-word suggestions
+    private final StringBuilder enWord = new StringBuilder(); // English prefix
     private boolean shift = false;
     private final StringBuilder composing = new StringBuilder();
 
@@ -131,6 +133,31 @@ public class SimpleImeService extends InputMethodService
         super.onStartInputView(info, restarting);
         composing.setLength(0);
         table = CodeTable.load(this);
+        // Seed suggestions from text already before the cursor, so
+        // reopening the keyboard mid-word still suggests.
+        enWord.setLength(0);
+        lastCommitted = "";
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            CharSequence before = ic.getTextBeforeCursor(30, 0);
+            if (before != null && before.length() > 0) {
+                int i = before.length();
+                while (i > 0 && Character.isLetter(before.charAt(i - 1))
+                        && before.charAt(i - 1) < 128) i--;
+                if (i < before.length()) {
+                    enWord.append(before.subSequence(i, before.length())
+                            .toString().toLowerCase());
+                } else {
+                    int j = before.length();
+                    while (j > 0 && before.charAt(j - 1) >= 0x4E00
+                            && before.charAt(j - 1) <= 0x9FFF) j--;
+                    if (j < before.length()) {
+                        lastCommitted = before.subSequence(j, before.length())
+                                .toString();
+                    }
+                }
+            }
+        }
         refresh();
     }
 
@@ -179,6 +206,9 @@ public class SimpleImeService extends InputMethodService
                 refresh();
                 break;
             case KeyboardView.ACTION_BACKSPACE:
+                if (mode == MODE_EN && enWord.length() > 0) {
+                    enWord.deleteCharAt(enWord.length() - 1);
+                }
                 if (composing.length() > 0) {
                     composing.deleteCharAt(composing.length() - 1);
                     refresh();
@@ -197,6 +227,9 @@ public class SimpleImeService extends InputMethodService
                 }
                 finishComposing(ic);
                 ic.commitText(" ", 1);
+                enWord.setLength(0);
+                lastCommitted = "";
+                refresh();
                 break;
             case KeyboardView.ACTION_HIDE:
                 requestHideSelf(0);
@@ -230,7 +263,22 @@ public class SimpleImeService extends InputMethodService
             onKey(new KeyboardView.Key("", KeyboardView.ACTION_TOGGLE_LANG, 1f));
             return true;
         }
-        if (mode != MODE_ZH) return super.onKeyDown(keyCode, event);
+        if (mode != MODE_ZH) {
+            if (mode == MODE_EN) {
+                if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
+                    enWord.append((char) ('a' + keyCode - KeyEvent.KEYCODE_A));
+                    refresh();
+                } else if (keyCode == KeyEvent.KEYCODE_DEL) {
+                    if (enWord.length() > 0) enWord.deleteCharAt(enWord.length() - 1);
+                    refresh();
+                } else if (keyCode == KeyEvent.KEYCODE_SPACE
+                        || keyCode == KeyEvent.KEYCODE_ENTER) {
+                    enWord.setLength(0);
+                    refresh();
+                }
+            }
+            return super.onKeyDown(keyCode, event);
+        }
 
         if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
             char c = (char) ('a' + keyCode - KeyEvent.KEYCODE_A);
@@ -295,6 +343,12 @@ public class SimpleImeService extends InputMethodService
         if (mode == MODE_EN) {
             String out = shift ? label.toUpperCase() : label;
             ic.commitText(out, 1);
+            if (label.length() == 1 && Character.isLetter(label.charAt(0))) {
+                enWord.append(Character.toLowerCase(label.charAt(0)));
+            } else {
+                enWord.setLength(0);
+            }
+            refresh();
             if (shift) {
                 shift = false;
                 refresh();
@@ -472,6 +526,7 @@ public class SimpleImeService extends InputMethodService
 
     private void commit(InputConnection ic, String text) {
         composing.setLength(0);
+        lastCommitted = text;
         ic.commitText(text, 1);
         refresh();
     }
@@ -517,6 +572,54 @@ public class SimpleImeService extends InputMethodService
             candidateBar.addView(candidateText(
                     "尚未匯入字根表，請開「免蝦米輸入法」App 匯入", false, null));
             return;
+        }
+        if (mode == MODE_EN && enWord.length() >= 2) {
+            List<String> sugg = EnWords.completions(enWord.toString(), 12);
+            if (!sugg.isEmpty()) {
+                for (final String w : sugg) {
+                    candidateBar.addView(candidateText(w, false, new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            InputConnection ic = getCurrentInputConnection();
+                            if (ic == null) return;
+                            String rest = w.substring(enWord.length());
+                            ic.commitText(rest + " ", 1);
+                            enWord.setLength(0);
+                            refresh();
+                        }
+                    }));
+                }
+                return;
+            }
+        }
+        if (mode == MODE_ZH && composing.length() == 0
+                && !lastCommitted.isEmpty()) {
+            List<String[]> sugg = table.suggestionsAfter(lastCommitted, 12);
+            if (sugg.size() < 12) {
+                java.util.Set<String> seenSuffix = new java.util.HashSet<>();
+                for (String[] e : sugg) seenSuffix.add(e[1]);
+                for (String[] e : ZhWords.suggestionsAfter(lastCommitted, 12)) {
+                    if (seenSuffix.add(e[1])) sugg.add(e);
+                    if (sugg.size() >= 12) break;
+                }
+            }
+            if (!sugg.isEmpty()) {
+                for (final String[] e : sugg) {
+                    candidateBar.addView(candidateText(e[0], false,
+                            new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    InputConnection ic =
+                                            getCurrentInputConnection();
+                                    if (ic == null) return;
+                                    ic.commitText(e[1], 1);
+                                    lastCommitted = lastCommitted + e[1];
+                                    refresh();
+                                }
+                            }));
+                }
+                return;
+            }
         }
         if (mode != MODE_ZH || composing.length() == 0) {
             candidateBar.addView(candidateText(

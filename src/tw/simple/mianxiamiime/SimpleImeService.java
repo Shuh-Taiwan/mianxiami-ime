@@ -48,6 +48,8 @@ public class SimpleImeService extends InputMethodService
     private String lastCommitted = ""; // for Chinese next-word suggestions
     private final StringBuilder enWord = new StringBuilder(); // English prefix
     private boolean shift = false;
+    private boolean capsLock = false;
+    private long lastShiftTap = 0;
     private final StringBuilder composing = new StringBuilder();
     // Script mode for Chinese candidates: ,,t traditional (default),
     // ,,c simplified, ,,j Japanese. Persisted across keyboard sessions.
@@ -205,6 +207,7 @@ public class SimpleImeService extends InputMethodService
                     mode = (mode == MODE_ZH) ? MODE_EN : MODE_ZH;
                 }
                 shift = false;
+                capsLock = false;
                 refresh();
                 break;
             case KeyboardView.ACTION_SYMBOLS:
@@ -222,10 +225,20 @@ public class SimpleImeService extends InputMethodService
                 mode = prevMode;
                 refresh();
                 break;
-            case KeyboardView.ACTION_SHIFT:
-                shift = !shift;
+            case KeyboardView.ACTION_SHIFT: {
+                long now = System.currentTimeMillis();
+                if (capsLock) {
+                    capsLock = false;
+                    shift = false;
+                } else if (shift && now - lastShiftTap < 400) {
+                    capsLock = true; // double tap: lock uppercase
+                } else {
+                    shift = !shift;
+                }
+                lastShiftTap = now;
                 refresh();
                 break;
+            }
             case KeyboardView.ACTION_BACKSPACE:
                 if (mode == MODE_EN && enWord.length() > 0) {
                     enWord.deleteCharAt(enWord.length() - 1);
@@ -373,7 +386,7 @@ public class SimpleImeService extends InputMethodService
                 enWord.setLength(0);
             }
             refresh();
-            if (shift) {
+            if (shift && !capsLock) {
                 shift = false;
                 refresh();
             }
@@ -753,7 +766,7 @@ public class SimpleImeService extends InputMethodService
         rows.add(row2);
 
         List<KeyboardView.Key> row3 = new ArrayList<>();
-        row3.add(new KeyboardView.Key(shift ? "\u21ea" : "\u21e7",
+        row3.add(new KeyboardView.Key(capsLock ? "\u21ea\u2022" : (shift ? "\u21ea" : "\u21e7"),
                 KeyboardView.ACTION_SHIFT, 1.5f));
         row3.addAll(charRow(shift && mode == MODE_EN ? "ZXCVBNM" : "zxcvbnm"));
         row3.add(new KeyboardView.Key("\u232b", KeyboardView.ACTION_BACKSPACE, 1.5f));
